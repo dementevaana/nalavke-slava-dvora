@@ -13,7 +13,8 @@ after_initialize do
 
   class ::SlavaDvoraController < ::ApplicationController
     def index
-      render_json_dump(
+      render_json_dump
+      (
         created_topics: top(4),
         replies: top(5),
         likes_received: top(2),

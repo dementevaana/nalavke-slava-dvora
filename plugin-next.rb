@@ -9,6 +9,7 @@ after_initialize do
   register_category_custom_field_type("nl_adult", :boolean)
   register_category_custom_field_type("nl_topic", :string)
   register_preloaded_category_custom_fields("nl_topic")
+  register_preloaded_category_custom_fields("nl_adult")
 
   class ::SlavaDvoraController < ::ApplicationController
     def index
@@ -74,7 +75,7 @@ after_initialize do
         return render_json_error("Описание: не больше 300 символов.", status: 422)
       end
 
-      RateLimiter.new(current_user, "nl-create-street", 1, 1.day).performed! unless current_user.staff?
+      RateLimiter.new(current_user, "nl-create-street", 5, 1.day).performed! unless current_user.staff?
 
       attrs = { name: name, permissions: { "everyone" => 1 } }
       attrs[:description] = description if description.present?

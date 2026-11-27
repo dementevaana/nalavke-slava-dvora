@@ -119,9 +119,24 @@ after_initialize do
     end
   end
 
+  class ::NalavkeHiddenController < ::ApplicationController
+    def count
+      topic = Topic.find_by(id: params[:id].to_i)
+      raise Discourse::NotFound unless topic && guardian.can_see?(topic)
+      n =
+        if guardian.can_see_whispers?
+          0
+        else
+          Post.where(topic_id: topic.id, post_type: Post.types[:whisper], deleted_at: nil).count
+        end
+      render_json_dump(count: n)
+    end
+  end
+
   Discourse::Application.routes.append do
     get "/slava-dvora" => "slava_dvora#index", defaults: { format: :json }
     post "/nalavke/streets" => "nalavke_streets#create", defaults: { format: :json }
     get "/nalavke/profile/:username/streets" => "nalavke_profile#streets", defaults: { format: :json }
+    get "/nalavke/topics/:id/hidden" => "nalavke_hidden#count", defaults: { format: :json }
   end
 end

@@ -64,6 +64,15 @@ after_initialize do
       name = params[:name].to_s.strip
       description = params[:description].to_s.strip
       topic = params[:topic].to_s.strip
+      allowed_topics = [
+        "Бизнес и финансы", "Дом и сад", "Еда и напитки", "Здоровье", "Семья и дети",
+        "Отношения", "Красота и мода", "Путешествия", "Хобби", "Работа и карьера",
+        "Животные", "Разное", "Наука", "Музыка", "Спорт", "Новости и политика",
+        "Транспорт", "Искусство",
+      ]
+      if !current_user.staff? && !allowed_topics.include?(topic)
+        return render_json_error("Выберите тему из списка.", status: 422)
+      end
 
       unless params[:agree].to_s == "true"
         return render_json_error("Нужно согласиться с правилами.", status: 422)

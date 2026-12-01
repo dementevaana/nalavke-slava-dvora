@@ -89,20 +89,14 @@ after_initialize do
       attrs = { name: name }
       attrs[:description] = description if description.present?
 
-      category = CategoryCreator.create(Guardian.new(Discourse.system_user), attrs)
+            category = CategoryCreator.create(Guardian.new(Discourse.system_user), attrs)
 
       if category.persisted?
         category.custom_fields["nl_owner_id"] = current_user.id
         category.custom_fields["nl_adult"] = params[:adult].to_s == "true"
         category.custom_fields["nl_topic"] = topic[0, 60]
         category.save_custom_fields
-              if category.persisted?
-        category.custom_fields["nl_owner_id"] = current_user.id
-        category.custom_fields["nl_adult"] = params[:adult].to_s == "true"
-        category.custom_fields["nl_topic"] = topic
-        category.save_custom_fields
         Site.clear_cache
-        render_json_dump(id: category.id, slug: category.slug, url: "/c/#{category.slug}/#{category.id}")
         render_json_dump(id: category.id, slug: category.slug, url: "/c/#{category.slug}/#{category.id}")
       else
         render_json_error(category)

@@ -86,7 +86,7 @@ after_initialize do
 
       RateLimiter.new(current_user, "nl-create-street", 5, 1.day).performed! unless current_user.staff?
 
-      attrs = { name: name, permissions: { "everyone" => 1 } }
+      attrs = { name: name, permissions: { "everyone" => 3 } }
       attrs[:description] = description if description.present?
 
       category = CategoryCreator.create(Guardian.new(Discourse.system_user), attrs)

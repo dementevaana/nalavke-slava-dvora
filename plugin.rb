@@ -1,14 +1,16 @@
 # name: nalavke-slava-dvora
-# about: Рейтинги Слава двора за скользящие 7 дней и создание улиц участниками
-# version: 0.3
+# about: Рейтинги Слава двора за скользящие 7 дней и создание/редактирование улиц участниками
+# version: 0.5
 # authors: NaLavke
 # url: https://github.com
 after_initialize do
   register_category_custom_field_type("nl_owner_id", :integer)
   register_category_custom_field_type("nl_adult", :boolean)
   register_category_custom_field_type("nl_topic", :string)
+  register_preloaded_category_custom_fields("nl_owner_id")
   register_preloaded_category_custom_fields("nl_topic")
   register_preloaded_category_custom_fields("nl_adult")
+
   class ::SlavaDvoraController < ::ApplicationController
     def index
       render_json_dump(
@@ -18,7 +20,9 @@ after_initialize do
         likes_given: top(1),
       )
     end
+
     private
+
     def top(action_type)
       rows = DB.query(<<~SQL, action_type: action_type)
         SELECT u.username, u.uploaded_avatar_id, COUNT(*) AS cnt
@@ -47,38 +51,49 @@ after_initialize do
       end
     end
   end
+
   class ::NalavkeStreetsController < ::ApplicationController
     before_action :ensure_logged_in
     MIN_TRUST_LEVEL = 1
+
+    ALLOWED_TOPICS = [
+      "Бизнес и финансы", "Дом и сад", "Еда и напитки", "Здоровье", "Семья и дети",
+      "Отношения", "Красота и мода", "Путешествия", "Хобби", "Работа и карьера",
+      "Животные", "Разное", "Наука", "Музыка", "Спорт", "Новости и политика",
+      "Транспорт", "Искусство",
+    ].freeze
+
     def create
       if current_user.trust_level < MIN_TRUST_LEVEL && !current_user.staff?
         return render_json_error("Улицы можно создавать после первых шагов на сайте.", status: 403)
       end
+
       name = params[:name].to_s.strip
       description = params[:description].to_s.strip
       topic = params[:topic].to_s.strip
-      allowed_topics = [
-        "Бизнес и финансы", "Дом и сад", "Еда и напитки", "Здоровье", "Семья и дети",
-        "Отношения", "Красота и мода", "Путешествия", "Хобби", "Работа и карьера",
-        "Животные", "Разное", "Наука", "Музыка", "Спорт", "Новости и политика",
-        "Транспорт", "Искусство",
-      ]
-      if !current_user.staff? && !allowed_topics.include?(topic)
+
+      if !current_user.staff? && !ALLOWED_TOPICS.include?(topic)
         return render_json_error("Выберите тему из списка.", status: 422)
       end
+
       unless params[:agree].to_s == "true"
         return render_json_error("Нужно согласиться с правилами.", status: 422)
       end
+
       unless name.length.between?(3, 40)
         return render_json_error("Название улицы: от 3 до 40 символов.", status: 422)
       end
+
       if description.length > 300
         return render_json_error("Описание: не больше 300 символов.", status: 422)
       end
+
       RateLimiter.new(current_user, "nl-create-street", 5, 1.day).performed! unless current_user.staff?
+
       attrs = { name: name }
       attrs[:description] = description if description.present?
       category = CategoryCreator.create(Guardian.new(Discourse.system_user), attrs)
+
       if category.persisted?
         category.custom_fields["nl_owner_id"] = current_user.id
         category.custom_fields["nl_adult"] = params[:adult].to_s == "true"
@@ -90,12 +105,59 @@ after_initialize do
         render_json_error(category)
       end
     end
+
+    def update
+      category = Category.find_by(id: params[:id].to_i)
+      raise Discourse::NotFound unless category
+
+      owner_id = category.custom_fields["nl_owner_id"].to_i
+      unless current_user.staff? || (owner_id > 0 && owner_id == current_user.id)
+        return render_json_error("Редактировать улицу может только её создатель или администратор.", status: 403)
+      end
+
+      name = params[:name].to_s.strip
+      description = params[:description].to_s.strip
+      topic = params[:topic].to_s.strip
+
+      unless name.length.between?(3, 40)
+        return render_json_error("Название улицы: от 3 до 40 символов.", status: 422)
+      end
+
+      if description.length > 300
+        return render_json_error("Описание: не больше 300 символов.", status: 422)
+      end
+
+      if topic.present? && !current_user.staff? && !ALLOWED_TOPICS.include?(topic)
+        return render_json_error("Выберите тему из списка.", status: 422)
+      end
+
+      category.name = name
+      category.description = description
+      if category.save
+        category.custom_fields["nl_adult"] = params[:adult].to_s == "true"
+        category.custom_fields["nl_topic"] = topic[0, 60] if topic.present?
+        category.save_custom_fields
+        Site.clear_cache
+        render_json_dump(
+          id: category.id,
+          name: category.name,
+          description: category.description.to_s,
+          slug: category.slug,
+          url: "/c/#{category.slug}/#{category.id}",
+        )
+      else
+        render_json_error(category)
+      end
+    end
   end
+
   class ::NalavkeProfileController < ::ApplicationController
     before_action :ensure_logged_in
+
     def streets
       user = User.find_by(username_lower: params[:username].to_s.downcase)
       raise Discourse::NotFound unless user
+
       rows = DB.query(<<~SQL, uid: user.id)
         SELECT c.id, c.name, c.slug, COUNT(*) AS cnt
         FROM topics t
@@ -112,10 +174,12 @@ after_initialize do
       )
     end
   end
+
   class ::NalavkeHiddenController < ::ApplicationController
     def count
       topic = Topic.find_by(id: params[:id].to_i)
       raise Discourse::NotFound unless topic && guardian.can_see?(topic)
+
       n =
         if guardian.can_see_whispers?
           0
@@ -125,9 +189,11 @@ after_initialize do
       render_json_dump(count: n)
     end
   end
+
   Discourse::Application.routes.append do
     get "/slava-dvora" => "slava_dvora#index", defaults: { format: :json }
     post "/nalavke/streets" => "nalavke_streets#create", defaults: { format: :json }
+    patch "/nalavke/streets/:id" => "nalavke_streets#update", defaults: { format: :json }
     get "/nalavke/profile/:username/streets" => "nalavke_profile#streets", defaults: { format: :json }
     get "/nalavke/topics/:id/hidden" => "nalavke_hidden#count", defaults: { format: :json }
   end

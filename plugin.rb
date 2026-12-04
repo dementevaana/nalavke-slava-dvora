@@ -29,6 +29,8 @@ after_initialize do
         WHERE ua.action_type = :action_type
           AND ua.created_at > now() - interval '7 days'
           AND u.id > 0
+          AND NOT u.admin
+          AND NOT u.moderator
           AND t.deleted_at IS NULL
           AND t.archetype = 'regular'
           AND NOT c.read_restricted

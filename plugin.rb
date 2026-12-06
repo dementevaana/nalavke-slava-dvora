@@ -133,6 +133,26 @@ after_initialize do
 
       category.name = name
       category.description = description
+      if params[:remove_logo].to_s == "true"
+        category.uploaded_logo_id = nil
+      else
+        logo_id = params[:logo_id].to_i
+        if logo_id > 0 && Upload.exists?(id: logo_id, user_id: current_user.id)
+          category.uploaded_logo_id = logo_id
+        end
+      end
+
+      if params[:remove_background].to_s == "true"
+        category.uploaded_background_id = nil
+      else
+        bg_id = params[:background_id].to_i
+        if bg_id > 0 && Upload.exists?(id: bg_id, user_id: current_user.id)
+          category.uploaded_background_id = bg_id
+        end
+      end
+
+      color = params[:color].to_s.delete("#")
+      category.color = color.downcase if color.match?(/\A[0-9a-fA-F]{6}\z/)
       if category.save
         category.custom_fields["nl_adult"] = params[:adult].to_s == "true"
         category.custom_fields["nl_topic"] = topic[0, 60] if topic.present?
